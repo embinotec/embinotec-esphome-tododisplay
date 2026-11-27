@@ -55,6 +55,9 @@ esphome:
   comment: "3.97 E-ink display zum Anzeigen des Kühlschrankinhalts."
   min_version: 2026.8.0
   name_add_mac_suffix: false
+  project: 
+    name: embinotec.tododisplay
+    version: "v1.0.0"
   
   on_boot:
     - priority: 600
