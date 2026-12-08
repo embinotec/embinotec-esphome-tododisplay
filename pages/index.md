@@ -9,7 +9,7 @@ layout: default
 Inhalte vom Kühlschrank, Gefrierschrank, Medikamentenschrank oder nur die täglichen Listen. Immer zur Hand, wenn man es braucht.
 Direkt die Elemente der Liste abharken.
 
-**[🛒 Zum tododisplay im embinotec-Shop](https://www.embinotec.de/produktseite/todo-display){: .btn style="color:#fff;background-color:#157878" }**
+**[🛒 Zum tododisplay im embinotec-Shop](https://www.embinotec.de/produkte/todo-display){: .btn style="color:#fff;background-color:#157878" }**
 
 **60,10 €** · Vorbestellung möglich · laut Shop voraussichtlich lieferbar ab Dezember 2026<br>
 <small>Stand: 27.11.2026. Verbindlich sind die Angaben im Shop.</small>
@@ -17,7 +17,7 @@ Direkt die Elemente der Liste abharken.
 ## Für Maker und Tüftler
 
 - [Quellcode und Dokumentation](https://github.com/embinotec/embinotec-esphome-tododisplay)
-- [ESPHome-Konfiguration](https://github.com/embinotec/embinotec-esphome-tododisplay/blob/master/esphome/embinotec-tododisplay.yaml)
+- [ESPHome-Konfiguration](https://github.com/embinotec/embinotec-esphome-tododisplay/blob/master/esphome/embinotec-esphome-tododisplay.yaml)
 - [Releases und Firmware-Downloads](https://github.com/embinotec/embinotec-esphome-tododisplay/releases)
 - [Fehler melden oder Idee vorschlagen](https://github.com/embinotec/embinotec-esphome-tododisplay/issues)
 - [Lizenz](https://github.com/embinotec/embinotec-esphome-tododisplay/blob/master/LICENSE.md)
@@ -31,4 +31,4 @@ Direkt die Elemente der Liste abharken.
 
 ## Hol dir dein display noch heute
 
-**[Jetzt die embinotec tododispaly ansehen](https://www.embinotec.de/produktseite/todo-display){: .btn style="color:#fff;background-color:#157878" }**
+**[Jetzt die embinotec tododispaly ansehen](https://www.embinotec.de/produkte/todo-display){: .btn style="color:#fff;background-color:#157878" }**
