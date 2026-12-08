@@ -91,12 +91,12 @@ jobs:
               --arg md5 "$MD5" \
               --arg url "https://github.com/${GITHUB_REPOSITORY}/releases/tag/${TAG}" \
               '{
-                name: "embinotec Weatherstation",
+                name: "embinotec tododisplay",
                 version: $v,
                 home_assistant_domain: "esphome",
                 new_install_prompt_erase: false,
                 builds: [{
-                  chipFamily: "ESP32-C6",
+                  chipFamily: "ESP32-S3",
                   ota: {
                     path: $path,
                     md5: $md5,
