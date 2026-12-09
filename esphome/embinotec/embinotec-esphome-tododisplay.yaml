@@ -45,7 +45,7 @@ substitutions:
   col_left: "Inhalt"
   col_right: "Seit"
   empty_text: "Leer"
-  firmware_version: "v0.11.2"
+  firmware_version: "v0.11.4"
 
 
 ## ------ ESPHome HEADER -------
