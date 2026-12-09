@@ -192,7 +192,7 @@ ota:
 
 ## ------ WEB SERIAL --------
 ## Improve serial is a standard to connect by webserial and cable
-#improv_serial:
+improv_serial:
 
 ## SUB:------ ESP32 Improve ------
 ## solid: The improv service is active and waiting to be authorized.
@@ -200,8 +200,8 @@ ota:
 ## blinking 3 times per second with a break in between: The identify command has been used by the client.
 ## blinking 5 times per second: Credentials are being verified and saved to the device.
 ## off: The improv service is not running.
-#esp32_improv:
-#  authorizer: user_button
+esp32_improv:
+  authorizer: user_button
 
 ## ------- POWER MANGEMENT -------
 ## ESP32 should be powered by three times 2800mAh rechargable AA batteries.
@@ -241,8 +241,13 @@ deep_sleep:
 ## ------ LOGGING ------
 ## Options: NONE, ERROR, WARN, INFO, DEBUG, VERBOSE, VERY_VERBOSE
 logger:
-  baud_rate: 115200  ## 0=Disable, 
+  baud_rate: 0 #115200 ##default  ## 0=Disable, 
   level: NONE
+
+## ------ Dashboard -------
+dashboard_import: 
+  package_import_url: github://esphome/esphome-project-template/project-template-esp32-s3.yaml
+  import_full_config: false # or true
 
 # --- SPI-Bus fürs Display ---
 spi:
@@ -653,12 +658,14 @@ binary_sensor:
 
   - platform: template
     name: "Akku angeschlossen"
+    id: battery_connected
     lambda: |-
       if (!id(battery_voltage).has_state()) return {};
       return id(battery_voltage).state > 2.5;   // Wert prüfen, siehe unten
       
   - platform: status
     name: "Wifi status"
+    id: wifi_status
 
   
 ## qmi8658 motion sensor 
@@ -709,6 +716,7 @@ sensor:
       name: "Temperature"
     humidity:
       name: "Humidity"
+      id: ambient_humidity
 
   ## SUB: ----- WIFI SIGNAL STRENGTH ------
   - platform: wifi_signal
@@ -717,6 +725,7 @@ sensor:
     #update_interval: 60s
   ## SUB: ----- Internal Sensors-------
   - platform: internal_temperature
+    id: internal_temp
     name: "CPU Temperature"
     update_interval: 30s  ## optional
 
