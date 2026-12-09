@@ -109,8 +109,8 @@ psram:
 #  - source: github://stefanthoss/esphome-axp2101
 #    components: [ axp2101 ]
 external_components:
-  - source: github://m5stack/esphome-yaml/components
-    components: [axp2101 ]
+  - source: github://m5stack/esphome-yaml
+    components: [axp2101]
   ## -- SD Card Component --
   - source: 
       type: git
