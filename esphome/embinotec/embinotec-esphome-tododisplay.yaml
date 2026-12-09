@@ -189,6 +189,14 @@ api:
 
 ota:
   - platform: esphome
+    password: !secret ota_password
+
+  - platform: http_request
+
+http_request:
+  buffer_size_rx: 2048 ## default is 512
+  buffer_size_tx: 2048
+  #ca_certificate_path: /config/esphome/certificates/ca.pem
 
 ## ------ WEB SERIAL --------
 ## Improve serial is a standard to connect by webserial and cable
@@ -767,8 +775,17 @@ switch:
  
  
 # Momentan-Taster: löst einen sauberen Reset-Puls aus (LOW für 20ms, dann wieder HIGH)
-#button:
-
+button:
+  - platform: template
+    name: "Firmware installieren"
+    id: install_firmware
+    icon: "mdi:upload"
+    on_press:
+      - ota.http_request.flash:
+          url: https://embinotec.github.io/embinotec-esphome-tododisplay/firmware/firmware.ota.bin
+          md5_url: https://embinotec.github.io/embinotec-esphome-tododisplay/firmware/firmware.ota.bin.md5
+      # wird nur erreicht, wenn kein Neustart erfolgt (Update fehlgeschlagen)
+      - deep_sleep.allow: during_day
  
 # Rohe BUSY-Leitung beobachten, ohne pullup/pulldown-Annahme zu erzwingen,
 # damit du siehst, was das Panel tatsächlich treibt (falls float: eher pullup testen)
