@@ -10,6 +10,13 @@ All notable changes to this project/product will be documented in this file.
 
 <!-- towncrier release notes start -->
 
+## [0.11.6](https://github.com/embinotec/embinotec-esphome-tododisplay) - 2026-12-09
+
+### Added
+
+- Firmware update available check unit. ([#dd69c78](https://github.com/embinotec/embinotec-esphome-tododisplay/issues/dd69c78))
+
+
 ## [0.11.5](https://github.com/embinotec/embinotec-esphome-tododisplay) - 2026-12-09
 
 No significant changes.
