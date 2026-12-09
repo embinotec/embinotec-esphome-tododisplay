@@ -1,0 +1,1050 @@
+## =====================================================================
+## Alles Konfigurierbare an einer Stelle:
+## - todo_entity      -> die Home-Assistant todo.*-Liste, die angezeigt wird
+##                        (wird für den Template-Sensor in Home Assistant
+##                        gebraucht, siehe Kommentarblock ganz unten)
+## - ha_sensor_entity -> der HA-Sensor, dessen Attribut "list" die
+##                        aufbereitete Liste (durch \n getrennt) enthält
+## - display_title    -> Überschrift auf dem Display
+## Schematics: https://files.waveshare.com/wiki/ESP32-S3-ePaper-3.97/ESP32-S3_e-Paper-3.97-schematic.pdf 
+## GPIO  1: 
+## GPIO  2:
+## =====================================================================
+##                           ESP32-S3
+##                  +-------------------+
+##             GND  | 1               41| GND (Thermal Pad)
+##             3V3  | 2                 |
+##              EN  | 3               40| GND
+##   JOG-UP    IO4  | 4               39| IO1
+##   JOG-PUSH  IO5  | 5               38| IO2
+##   JOG-DOWN  IO6  | 6               37| IO43/TXD   STATUS_LED
+##   SD_DATA1  IO7  | 7               36| IO44/RXD
+##   SD_DATA0 IO15  | 8               35| IO42  I2C_SCL
+##   SD_CLK   IO16  | 9               34| IO41  I2C_SDA
+##   SD_CMD   IO17  | 10              33| IO40
+##   SD_DATA3 IO18  | 11              32| IO39  AMP_PWR
+##   SD_DATA2  IO8  | 12              31| IO38
+##    (USB D-) IO19 | 13              30| IO37  (SPI-FLASH)
+##    (USB D+) IO20 | 14              29| IO36  (SPI-FLASH)
+## DISPL_BUSY IO3   | 15              28| IO35  (SPI-FLASH)
+##            IO46  | 16              27| IO0
+## DISPL_DC   IO9   | 17              26| IO45
+## DISPL_CS   IO10  | 18              25| IO48
+##    SPI_CLK IO11  | 19              24| IO47  I2S_CLK
+##   SPI_DATA IO12  | 20              23| IO21  I2S_DOUT
+##  I2S_BCLK IO13   | 21              22| IO14  I2S_MCLK
+##                  +-------------------+              
+
+## ------ SUBSTITUTIONS -------
+substitutions:
+  device_name: kuehlschrankdisplay
+  friendly: "Kühlschrank Inhalt"
+  todo_entity: "todo.kuhlschrank"
+  ha_sensor_entity: "sensor.todo_display"
+  display_title: "Kühlschrank"
+  col_left: "Inhalt"
+  col_right: "Seit"
+  empty_text: "Leer"
+  firmware_version: "v0.11.0"
+
+
+## ------ ESPHome HEADER -------
+esphome:
+  name: ${device_name}
+  friendly_name: ${friendly}
+  comment: "3.97 E-ink display zum Anzeigen des Kühlschrankinhalts."
+  min_version: 2026.8.0
+  name_add_mac_suffix: false
+  project: 
+    name: embinotec.tododisplay
+    version: ${firmware_version}
+  
+  on_boot:
+    - priority: 600
+      then:
+        - lambda: |-
+            const gpio_num_t jog_pins[3] = {GPIO_NUM_4, GPIO_NUM_5, GPIO_NUM_6};
+            for (auto jog_pin_number  : jog_pins) {
+              gpio_reset_pin(jog_pin_number );
+              gpio_set_direction(jog_pin_number , GPIO_MODE_INPUT);
+              gpio_set_pull_mode(jog_pin_number , GPIO_PULLUP_ONLY);
+            }
+    - priority: -10
+      then:
+        - output.turn_on: epd_vcc
+        - output.turn_on: audio_ctr_vcc
+        - output.turn_on: audio_vcc
+        - delay: 200ms
+        - lambda: |-
+            if (id(display_sd).is_failed()) {
+              ESP_LOGW("main", "Keine SD-Karte erkannt oder Mount fehlgeschlagen");
+            }
+
+## ------ ESP32 configuration ------
+## Please be aware of changing one of these configuration options could cause in uncompilable code.
+esp32:
+  board: esp32-s3-devkitc1-n16r8   # ggf. auf dein konkretes Board anpassen
+  variant: esp32s3
+  flash_size: 16MB
+  framework:
+    type: esp-idf
+    sdkconfig_options:
+      CONFIG_ESP32S3_DEFAULT_CPU_FREQ_240: "y"
+      CONFIG_ESP32S3_DATA_CACHE_64KB: "y"
+      CONFIG_ESP32S3_DATA_CACHE_LINE_64B: "y"
+      CONFIG_SPIRAM_FETCH_INSTRUCTIONS: y
+      CONFIG_SPIRAM_RODATA: y
+      CONFIG_FATFS_LFN_STACK: "y"
+    advanced:
+      include_builtin_idf_components: ["fatfs", "spiffs"]
+      disable_vfs_support_termios: false
+      disable_vfs_support_select: false
+      disable_vfs_support_dir: false
+
+psram:
+  mode: octal
+  speed: 80MHZ
+
+#external_components:
+#  - source: github://stefanthoss/esphome-axp2101
+#    components: [ axp2101 ]
+external_components:
+  - source: github://m5stack/esphome-yaml
+    components: [axp2101]
+  ## -- SD Card Component --
+  - source: 
+      type: git
+      url: https://github.com/n-serrette/esphome_sd_card
+      ref: main
+    components: [sd_file_server, sd_mmc_card]
+
+## ------ GLOBALS -------
+globals:
+  - id: selected_index
+    type: int
+    restore_value: no
+    initial_value: '0'
+  - id: item_uids
+    type: 'std::vector<std::string>'
+    restore_value: no
+  - id: item_summaries
+    type: 'std::vector<std::string>'
+    restore_value: no
+  - id: item_dues
+    type: 'std::vector<std::string>'
+    restore_value: no
+  - id: item_descriptions
+    type: 'std::vector<std::string>'
+    restore_value: no
+  - id: pending_uid
+    type: std::string
+    restore_value: no
+  ## --- Confirmation ---
+  - id: confirmation_active
+    type: bool
+    restore_value: no
+    initial_value: 'false'
+  - id: confirmation_text
+    type: std::string
+    restore_value: no
+    
+wifi:
+  id: wifi_comp
+  use_address: ${device_name}.local ## when 
+  #power_save_mode: NONE
+  fast_connect: true ## Optional: speeds up connection
+
+## Optional manual IP
+  #manual_ip:
+  #  static_ip: 192.168.0.123
+  #  gateway: 192.168.0.1
+  #  subnet: 255.255.255.0
+  
+## Enable fallback hotspot (captive portal) in case wifi connection fails
+## SECTION: CAPTIVE PORTAL must be active
+  ap:
+    ssid: "tododisplay Hotspot"
+
+## ------ WEB SERVER SETTINGS -------
+## If webserver is activeted your weatherstation will be reachable in your browsers address bar http://<use_address>
+web_server:
+  port: 80
+
+## ------- CAPTIVE PORTAL SETTINGS --------
+## Works together with SUBSECTION wifi.ap
+captive_portal:
+
+## ------- mDNS SETTINGS -------
+## mDNS is a computer networking protocol that resolves hostnames to IP addresses within small networks that do not include a local name server.
+## example: kuehlschrank.local
+mdns:
+  disabled: false # Set to true to disable mDNS
+
+api:
+
+ota:
+  - platform: esphome
+
+## ------ WEB SERIAL --------
+## Improve serial is a standard to connect by webserial and cable
+#improv_serial:
+
+## SUB:------ ESP32 Improve ------
+## solid: The improv service is active and waiting to be authorized.
+## blinking once per second: The improv service is awaiting credentials.
+## blinking 3 times per second with a break in between: The identify command has been used by the client.
+## blinking 5 times per second: Credentials are being verified and saved to the device.
+## off: The improv service is not running.
+#esp32_improv:
+#  authorizer: user_button
+
+## ------- POWER MANGEMENT -------
+## ESP32 should be powered by three times 2800mAh rechargable AA batteries.
+## To save some power the ESP should not always be connected to your wifi and have some rest
+## to cover the hole day with measurements.
+deep_sleep:
+  id: during_day
+  run_duration: 2min
+  sleep_duration: 13min
+  esp32_ext1_wakeup: 
+    mode: ANY_LOW
+    pins: 
+        - pin: 
+            number: GPIO4 ## JOG-UP
+         #   allow_other_uses: true
+          on_wake:
+            then:
+              - logger.log: "awake"
+        - pin: 
+            number: GPIO5   ## JOG-PUSH
+          #  allow_other_uses: true
+          on_wake:
+            then:
+              - logger.log: "awake"
+        - pin: 
+            number: GPIO6  ## JOG-DOWN
+          #  allow_other_uses: true
+          on_wake:
+            then:
+              - logger.log: "awake"
+  #- id: during_night
+  #  run_duration: 5min
+  #  sleep_duration: 30min
+
+
+
+## ------ LOGGING ------
+## Options: NONE, ERROR, WARN, INFO, DEBUG, VERBOSE, VERY_VERBOSE
+logger:
+  baud_rate: 115200  ## 0=Disable, 
+  level: NONE
+
+# --- SPI-Bus fürs Display ---
+spi:
+  - id: epd_spi
+    clk_pin: GPIO11
+    mosi_pin: GPIO12
+
+   
+## ------ I2C SETTINGS ----------
+## DO NOT CHANGE !!!
+## I2C is an IC to IC connection to read for instance digital values from sensors.
+i2c:
+  - id: bus_a
+    sda: GPIO41
+    scl:
+      number: GPIO42
+    frequency: 100kHz
+    scan: true
+
+audio_dac:
+  - platform: es8311
+    id: es8311_dac
+    bits_per_sample: 16bit
+    sample_rate: 16000
+
+## AudioCTR_PWR, when R23 is assembled, otherwise ALDO2@apx2101 is used.
+power_supply:
+  - id: amp_power
+    pin: GPIO39
+    enable_time: 210ms      # Einschwingzeit des NS4150B nach Enable, ggf. anpassen
+    keep_on_time: 80ms    # wie lange nach dem letzten Ton noch an bleibt
+    
+## ------- I2S BUS SETTINGS -------
+i2s_audio:
+  - id: i2s_out     
+    i2s_bclk_pin:
+      number: GPIO14
+   #   ignore_strapping_warning: true
+    i2s_lrclk_pin:
+      number: GPIO47
+      #ignore_strapping_warning: true
+    i2s_mclk_pin: GPIO13
+  #- id: i2s_in  ## PDM microphone: clock=GPIO5
+    #i2s_lrclk_pin: GPIO5
+
+## -------- AUDIO -------------
+speaker:
+  # Raw I2S output to the DAC
+  - platform: i2s_audio
+    id: i2s_speaker_raw
+    i2s_audio_id: i2s_out
+    i2s_dout_pin: GPIO21
+    dac_type: external
+    channel: stereo
+  # Mixer: combines the music channel and the announcement (TTS) channel on one speaker
+  - platform: mixer
+    id: mixing_speaker
+    output_speaker: i2s_speaker_raw
+    source_speakers:
+      - id: announcement_mixing_input
+      - id: media_mixing_input
+  # Resamplers (match source sample rates to the mixer)
+  - platform: resampler
+    id: media_resampling_speaker
+    output_speaker: media_mixing_input
+  - platform: resampler
+    id: announcement_resampling_speaker
+    output_speaker: announcement_mixing_input
+
+media_player:
+  - platform: speaker
+    name: "Player"
+    id: media_player_speaker
+    announcement_pipeline:
+      speaker: announcement_resampling_speaker
+    media_pipeline:
+      speaker: media_resampling_speaker
+    files:
+      - id: test_sound
+        file: audio/test_tone_ref-A4.wav
+
+## ------- Microphone SETTINGS -------
+#microphone:
+#  - platform: i2s_audio
+#    id: i2s_microphone
+#    i2s_audio_id: i2s_in
+#    i2s_din_pin: GPIO4
+#    adc_type: external
+#    pdm: true
+#    #channel: left
+#    sample_rate: 16000
+#    bits_per_sample: 16bit
+#    on_data:
+#      - logger.log:
+#          format: "Mic-Daten: %d Samples"
+#          args: ['x.size()']
+
+## ------- TIME -------
+time:
+  - platform: homeassistant
+    id: ha_time
+    timezone: Europe/Berlin
+    #on_time:
+    #  - hours: 2,3,4,5
+    #    minutes: 5
+    #   seconds: 0
+    #    then:
+    #      - switch.turn_on: switch_antiburn
+    #  - hours: 2,3,4,5
+    #    minutes: 35
+    #    seconds: 0
+    #    then:
+    #      - switch.turn_off: switch_antiburn
+    
+  ## -- RTC PCF85063ATL ---
+  - platform: pcf85063
+    id: pcf85063_time
+## ------ NTP SERVER -------
+## NTP Server to receive the time by NTP server.
+
+
+    
+# --- Schriften mit erweitertem Zeichensatz (Umlaute, ß, ✓) ---
+font:
+  - file: "fonts/materialdesignicons-webfont.ttf"
+    id: font_icons
+    size: 32
+    glyphs: 
+      - "\U000F07DC"   ## mdi:microsd
+      - "\U000F0079"   # battery (100 %)
+      - "\U000F007A"   # battery-10
+      - "\U000F007B"   # battery-20
+      - "\U000F007C"   # battery-30
+      - "\U000F007D"   # battery-40
+      - "\U000F007E"   # battery-50
+      - "\U000F007F"   # battery-60
+      - "\U000F0080"   # battery-70
+      - "\U000F0081"   # battery-80
+      - "\U000F0082"   # battery-90
+      - "\U000F0083"   # battery-alert (unter 5 %)
+      - "\U000F0085"   # battery-charging-100
+      - "\U000F089C"   # battery-charging-10
+      - "\U000F0086"   # battery-charging-20
+      - "\U000F0087"   # battery-charging-30
+      - "\U000F0088"   # battery-charging-40
+      - "\U000F089D"   # battery-charging-50
+      - "\U000F0089"   # battery-charging-60
+      - "\U000F089E"   # battery-charging-70
+      - "\U000F008A"   # battery-charging-80
+      - "\U000F008B"   # battery-charging-90
+      - "\U000F089F"   # battery-charging-outline (unter 5 %)
+      - "\U000F0091"   # battery-unknown (noch kein Messwert)
+      - "\U000F125D"   # battery-off (kein Akku erkannt)
+  
+  - file: "gfonts://Roboto"
+    id: font_title
+    size: 36
+    glyphs: &glyphs_extended
+      - " !\"%'()+,-./0123456789:;<=>?"
+      - "ABCDEFGHIJKLMNOPQRSTUVWXYZ"
+      - "abcdefghijklmnopqrstuvwxyz"
+      - "ÄÖÜäöüß"
+      - "°"
+      #- "√"
+  
+  - file: "gfonts://Roboto"
+    id: font_item
+    size: 24
+    glyphs: *glyphs_extended
+  
+  - file: "gfonts://Roboto"
+    id: date
+    size: 20
+    glyphs: *glyphs_extended
+  
+  - file: "gfonts://Roboto"
+    id: due_date
+    size: 20
+    glyphs: *glyphs_extended
+  
+  - file: "gfonts://Roboto"
+    id: font_desc
+    size: 18
+    glyphs: *glyphs_extended
+
+status_led:
+  pin: 
+    number: GPIO43   ## LED1/TXD0
+    #number: GPIO44   ## LED2/RXD0
+    inverted: false
+
+
+# --- Todo-Text aus Home Assistant holen ---
+# Erwartet: ${ha_sensor_entity} mit Attribut "list" (siehe HA-Config unten)
+text_sensor:
+  - platform: homeassistant
+    id: ha_todo_list
+    name: "Todo Rohdaten (Debug)"   ## For testing only, remove before release
+    entity_id: ${ha_sensor_entity}
+    attribute: list
+
+    on_value:
+      then:
+        - logger.log: 
+            format: "todo-Rohdaten empfangen '%s'"
+            args: ['id(ha_todo_list).state.c_str()']
+        - lambda: |-
+            id(item_uids).clear();
+            id(item_summaries).clear();
+            id(item_dues).clear();
+            id(item_descriptions).clear();
+ 
+                // --- Rohdaten zeilenweise zerlegen: uid|summary|due|description ---
+            std::string raw_data = id(ha_todo_list).state;
+            size_t line_start = 0;
+            while (line_start < raw_data.size()) {
+              size_t line_end = raw_data.find('\n', line_start);
+              std::string line = (line_end == std::string::npos)
+                                    ? raw_data.substr(line_start)
+                                    : raw_data.substr(line_start, line_end - line_start);
+              if (!line.empty()) {
+                size_t first_separator  = line.find('|');
+                size_t second_separator = (first_separator == std::string::npos)
+                                              ? std::string::npos : line.find('|', first_separator + 1);
+                size_t third_separator  = (second_separator == std::string::npos)
+                                              ? std::string::npos : line.find('|', second_separator + 1);
+
+                std::string entry_uid = (first_separator != std::string::npos) ? line.substr(0, first_separator) : "";
+                std::string entry_summary = (first_separator != std::string::npos)
+                    ? ((second_separator != std::string::npos)
+                          ? line.substr(first_separator + 1, second_separator - first_separator - 1)
+                          : line.substr(first_separator + 1))
+                    : line;
+                std::string entry_due = (second_separator != std::string::npos)
+                    ? ((third_separator != std::string::npos)
+                          ? line.substr(second_separator + 1, third_separator - second_separator - 1)
+                          : line.substr(second_separator + 1))
+                    : "";
+                std::string entry_description = (third_separator != std::string::npos)
+                    ? line.substr(third_separator + 1) : "";
+
+                id(item_uids).push_back(entry_uid);
+                id(item_summaries).push_back(entry_summary);
+                id(item_dues).push_back(entry_due);
+                id(item_descriptions).push_back(entry_description);
+              }
+              if (line_end == std::string::npos) break;
+              line_start = line_end + 1;
+            }
+
+            // --- Nach Fälligkeitsdatum sortieren, älteste zuerst (ohne Datum ans Ende) ---
+            // Insertion-Sort: stabil, braucht keine zusätzlichen Includes.
+            // Alle vier Listen werden gemeinsam verschoben, damit Beschreibung und UID
+            // immer zum richtigen Eintrag gehören.
+            const int entry_total = (int) id(item_uids).size();
+            for (int outer_index = 1; outer_index < entry_total; outer_index++) {
+              std::string current_uid = id(item_uids)[outer_index];
+              std::string current_summary = id(item_summaries)[outer_index];
+              std::string current_due = id(item_dues)[outer_index];
+              std::string current_description = id(item_descriptions)[outer_index];
+              std::string current_sort_key = current_due.empty() ? "9999-99-99" : current_due;
+
+              int compare_index = outer_index - 1;
+              while (compare_index >= 0) {
+                std::string compare_sort_key = id(item_dues)[compare_index].empty()
+                                                   ? "9999-99-99" : id(item_dues)[compare_index];
+                if (compare_sort_key <= current_sort_key) break;
+                id(item_uids)[compare_index + 1]         = id(item_uids)[compare_index];
+                id(item_summaries)[compare_index + 1]    = id(item_summaries)[compare_index];
+                id(item_dues)[compare_index + 1]         = id(item_dues)[compare_index];
+                id(item_descriptions)[compare_index + 1] = id(item_descriptions)[compare_index];
+                compare_index--;
+              }
+              id(item_uids)[compare_index + 1]         = current_uid;
+              id(item_summaries)[compare_index + 1]    = current_summary;
+              id(item_dues)[compare_index + 1]         = current_due;
+              id(item_descriptions)[compare_index + 1] = current_description;
+            }
+
+            // --- Auswahl im gültigen Bereich halten (z.B. nach Abhaken/Änderung der Liste) ---
+            if (entry_total == 0) {
+              id(selected_index) = 0;
+            } else if (id(selected_index) >= entry_total) {
+              id(selected_index) = entry_total - 1;
+            }
+        - delay: 1s
+        - component.update: eink_display
+
+
+binary_sensor:
+  ## BOOT - button
+  - platform: gpio
+    pin: GPIO0
+    name: "User button"
+    id: user_button
+    
+  ## Jog -up
+  - platform: template #gpio
+    id: up
+    #name: "up"
+    ## either template with lambda and filter, or gpio with pin
+    lambda: 'return gpio_get_level(GPIO_NUM_4) == 0;'
+    filters:
+      - delayed_on_off: 25ms
+    #pin:
+    #  number: GPIO4
+    #  inverted: true
+     # mode: INPUT_PULLUP
+      #allow_other_uses: true
+    on_press:
+      then:
+        - lambda: |-
+            int cnt = (int) id(item_uids).size();
+            if (cnt > 0) id(selected_index) = (id(selected_index) - 1 + cnt) % cnt;
+        - component.update: eink_display
+          
+  ## Jog - push
+  - platform: template #gpio
+    id: push
+    #name: "push"
+    lambda: 'return gpio_get_level(GPIO_NUM_5) == 0;'
+    filters:
+      - delayed_on_off: 25ms
+    #pin:
+    #  number: GPIO5
+    #  inverted: true
+     # allow_other_uses: true
+     # mode: INPUT_PULLUP
+    on_multi_click:
+      - timing:
+          - ON for at least 3000ms
+        then:
+          - lambda: |-
+              int cnt = (int) id(item_uids).size();
+              if (cnt > 0 && id(selected_index) < cnt) {
+                id(pending_uid) = id(item_uids)[id(selected_index)];
+                id(confirmation_text) = id(item_summaries)[id(selected_index)];
+                //id(confirmation_text) = id(item_summaries)[id(selected_index)] + "\n" + "entnommen";
+               // id(confirmation_text) = "\\u221A" + " " + id(item_summaries)[id(selected_index)] + " " + "entnommen.";
+              } else {
+                id(pending_uid) = "";
+              }
+          - if:
+              condition:
+                lambda: 'return !id(pending_uid).empty();'
+              then:
+                - homeassistant.action:
+                    action: todo.update_item
+                    data:
+                      entity_id: ${todo_entity}
+                      item: !lambda 'return id(pending_uid);'
+                      status: "completed"
+                - lambda: 'id(confirmation_active) = true;'
+                - component.update: eink_display
+                - delay: 3s
+                - lambda: 'id(confirmation_active) = false;'
+                - component.update: eink_display
+## alternative function
+#        then:
+#          - lambda: |-
+#              int cnt = (int) id(item_uids).size();
+#              if (cnt > 0 && id(selected_index) < cnt) {
+#                id(pending_uid) = id(item_uids)[id(selected_index)];
+#              } else {
+#                id(pending_uid) = "";
+#              }
+#          - logger.log:
+#              format: "Push (3s): ausgewählte UID = '%s'"
+#              args: ['id(pending_uid).c_str()']
+#          - if:
+#              condition:
+#                lambda: 'return !id(pending_uid).empty();'
+#              then:
+#                - homeassistant.service:
+#                    service: todo.update_item
+#                    data:
+#                      entity_id: ${todo_entity}
+#                      item: !lambda 'return id(pending_uid);'
+#                      status: "completed" 
+#    
+      
+   ## Jog -down
+  - platform: template #gpio
+    id: down
+    #name: "down"
+    lambda: 'return gpio_get_level(GPIO_NUM_6) == 0;'
+    filters:
+      - delayed_on_off: 25ms
+    #pin: 
+    #  number: GPIO6
+    #  inverted: true
+      #allow_other_uses: true
+    #  mode: INPUT_PULLUP
+    on_press:
+      then:
+        - lambda: |-
+            int cnt = (int) id(item_uids).size();
+            if (cnt > 0) id(selected_index) = (id(selected_index) + 1) % cnt;
+        - component.update: eink_display    
+
+      ## ESD_CHG
+  - platform: gpio
+    id: esp_chg
+    name: "Charge in progress"
+    pin:
+      number: GPIO2
+      inverted: true
+
+  - platform: template
+    name: "Akku angeschlossen"
+    lambda: |-
+      if (!id(battery_voltage).has_state()) return {};
+      return id(battery_voltage).state > 2.5;   // Wert prüfen, siehe unten
+      
+  - platform: status
+    name: "Wifi status"
+
+  
+## qmi8658 motion sensor 
+#motion:
+#  - platform: qmi8658
+    #address: 0x6B   ## i2c_address: 0x6B, alt SA0 low=>0x6A
+#    accelerometer_range: 4G   ## OPTIONS: 2G, (4G), 8G, 16G
+#    gyroscope_range: 2048DPS  ## OPTIONS: 16DPS, 32DPS, 64DPS, 128DPS, 256DPS, 512DPS, 1024DPS, (2048DPS)
+    #gyroscope_odr: 1000HZ ## OPTIONS: 31_25HZ, 62_5HZ, 125HZ, 250HZ, 500HZ, (1000HZ), 2000HZ, 4000HZ, 8000HZ
+## SEE: sensor: - platform: motion
+
+axp2101:
+  id: axp2101_pmu
+  i2c_id: bus_a
+    
+sensor:
+  - platform: axp2101
+    #model: M5CORE2
+    axp2101_id: axp2101_pmu
+    id: battery
+   # address: 0x34
+   # i2c_id: bus_a
+    update_interval: 30s
+   # brightness: 75%
+    battery_voltage:
+      id: battery_voltage
+      name: "Battery Voltage"
+    battery_level:
+      id: battery_level
+      name: "Battery Level"
+    battery_charging:
+      id: battery_charging
+      name: "Battery Charging"
+    
+#  - platform: motion
+#    type: acceleration_x
+#    name: "QMI8658 Accel X"
+#  - platform: motion
+#    type: gyroscope_x
+#    name: "QMI8658 Gyro X"
+#  - platform: motion
+#    type: roll
+#    name: "QMI8658 Roll"
+
+  - platform: shtcx
+    temperature:
+      id: ambient_temp
+      name: "Temperature"
+    humidity:
+      name: "Humidity"
+
+  ## SUB: ----- WIFI SIGNAL STRENGTH ------
+  - platform: wifi_signal
+    id: wifi_signal_sensor
+    name: "Wi-Fi.Signal strength"
+    #update_interval: 60s
+  ## SUB: ----- Internal Sensors-------
+  - platform: internal_temperature
+    name: "CPU Temperature"
+    update_interval: 30s  ## optional
+
+
+output:
+  - platform: axp2101
+    channel: ALDO3  ## EPD_VCC_AXP
+    voltage: 3300 #700
+    id: epd_vcc
+
+## IMPORTANT: Audio CTR_VCC for audio output only used, when R74 is connected.
+##            Otherwise AudioCTR_PIN is used
+##
+  - platform: axp2101
+    channel: ALDO1  ## AudioCTR_VCC
+    voltage: 1200   ## max. 1.2V ## startup time 120ms ## turn off time 80ms
+    id: audio_ctr_vcc
+
+    
+  
+  - platform: axp2101
+    channel: ALDO2  ## Audio_VCC
+    voltage: 3300
+    id: audio_vcc
+
+## ------ SWITCH ------
+switch:
+  - platform: template
+    name: "Disable Deep Sleep"
+    id: disable_sleep_switch
+    optimistic: true
+    turn_on_action:
+      - logger.log: "Deep sleep disabled via switch"
+      - deep_sleep.prevent: during_day
+    turn_off_action:
+      - logger.log: "Deep sleep enabled via switch"
+      - deep_sleep.allow: during_day 
+
+ 
+ 
+# Momentan-Taster: löst einen sauberen Reset-Puls aus (LOW für 20ms, dann wieder HIGH)
+#button:
+
+ 
+# Rohe BUSY-Leitung beobachten, ohne pullup/pulldown-Annahme zu erzwingen,
+# damit du siehst, was das Panel tatsächlich treibt (falls float: eher pullup testen)
+
+
+
+## --- e-Paper Display ------
+## 3.97" with SSD1677
+## https://docs.waveshare.com/ESP32-S3-ePaper-3.97/Resources-And-Documents
+display:
+  - platform: epaper_spi
+    id: eink_display
+    model: SSD1677
+    full_update_every: 20
+    update_interval: 45s   ## 30s display test, never@update by HA
+    spi_id: epd_spi
+    dimensions:
+      width: 800
+      height: 480
+    transform:
+      mirror_x: true
+      mirror_y: false
+    rotation: 90 # Rotate to portrait
+    cs_pin: GPIO10
+    dc_pin: GPIO9
+    reset_pin: GPIO46
+#   reset_duration: 500ms
+    busy_pin: { number: GPIO3, inverted: false, mode: { input: True, pulldown: True } }
+  
+    lambda: |-
+      auto WHITE = Color(255, 255, 255);  // level 3
+      auto LIGHT = Color(170, 170, 170);  // level 2
+      auto DARK  = Color(85, 85, 85);     // level 1
+      auto BLACK = Color(0, 0, 0);        // level 0
+
+      const int vspace = 2;
+      
+      /// --------------
+      // TEST
+      // ---------------
+      //it.fill(WHITE);                       // Hintergrund weiß
+      //it.print(20, 20, id(font_title), BLACK, "Hello World!");
+      //it.rectangle(0, 0, it.get_width() - 1, it.get_height() - 1);
+      
+      // -----------------------------
+      // Confirmation Popup
+      // -----------------------------
+      if (id(confirmation_active)) {
+        it.fill(WHITE);
+        int popup_x = 40;
+        int popup_y = it.get_height() / 2;
+
+        int popup_font_width = 0, popup_font_x_offset = 0, popup_font_baseline = 0, popup_font_height = 0;
+        id(font_title)->measure("Test", &popup_font_width, &popup_font_x_offset, &popup_font_baseline, &popup_font_height);
+
+        // Haken aus zwei Linien: kurzer Strich runter-rechts, langer Strich rauf-rechts
+        it.line(popup_x,      popup_y + 10, popup_x + 12, popup_y + 22, BLACK);
+        it.line(popup_x + 12, popup_y + 22, popup_x + 34, popup_y - 14, BLACK);
+
+        // Zwei Zeilen untereinander, vertikal um popup_y zentriert
+        it.print(popup_x + 50, popup_y - popup_font_height, id(font_title), BLACK, id(confirmation_text).c_str());
+        it.print(popup_x + 50, popup_y, id(font_title), BLACK, "entnommen");
+        return;
+      }
+
+      // -----------------------------
+      // TITLE
+      // -----------------------------
+      it.print(0, 0, id(font_title), BLACK, "${display_title}");
+      it.line(3, 40, it.get_width(), 40, BLACK);
+
+      // -----------------------------
+      // WiFi-Icon oben rechts
+      // -----------------------------
+      bool wifi_connected = id(wifi_comp).is_connected();
+      int wifi_rssi = -100;
+      if (wifi_connected && !std::isnan(id(wifi_signal_sensor).state)) {
+        wifi_rssi = (int) id(wifi_signal_sensor).state;
+      }
+      int wifi_bars = 0;
+      if (wifi_rssi > -55) wifi_bars = 4;
+      else if (wifi_rssi > -65) wifi_bars = 3;
+      else if (wifi_rssi > -75) wifi_bars = 2;
+      else if (wifi_rssi > -85) wifi_bars = 1;
+
+      int bar_width = 8;
+      int bar_gap = 3;
+      int bar_origin_x = it.get_width() - 4 * (bar_width + bar_gap) - 10;
+      int bar_baseline_y = 32;
+
+      if (!wifi_connected) {
+        // Kein WLAN: Kreuz statt Balken
+        it.line(bar_origin_x, bar_baseline_y - 20, bar_origin_x + 24, bar_baseline_y, BLACK);
+        it.line(bar_origin_x, bar_baseline_y, bar_origin_x + 24, bar_baseline_y - 20, BLACK);
+      } else {
+        for (int bar_index = 0; bar_index < 4; bar_index++) {
+          int bar_height = 6 + bar_index * 5;   // steigende Balkenhöhe
+          int bar_x = bar_origin_x + bar_index * (bar_width + bar_gap);
+          if (bar_index < wifi_bars) {
+            it.filled_rectangle(bar_x, bar_baseline_y - bar_height, bar_width, bar_height, BLACK);
+          } else {
+            it.rectangle(bar_x, bar_baseline_y - bar_height, bar_width, bar_height, BLACK);   // nur Umriss = "leerer" Balken
+          }
+        }
+      }
+
+      // -----------------------------
+      // SD-Karten-Status-Icon
+      // -----------------------------
+      int sd_icon_x = it.get_width() - 4 * (bar_width + bar_gap) - 50;
+      int sd_icon_y = 5;
+      int icon_width = 0, icon_x_offset = 0, icon_baseline = 0, icon_height = 0;
+      id(font_icons)->measure("\U000F07DC", &icon_width, &icon_x_offset, &icon_baseline, &icon_height);
+
+      bool sd_card_ok = !id(display_sd).is_failed();
+      if (sd_card_ok) {
+        it.print(sd_icon_x, sd_icon_y, id(font_icons), BLACK, "\U000F07DC");
+      } else {
+        // Invertiert: schwarzer Kasten + weißes Icon, gut erkennbar
+        it.filled_rectangle(sd_icon_x - 2, sd_icon_y - 2, icon_width + 4, icon_height + 4, BLACK);
+        it.print(sd_icon_x, sd_icon_y, id(font_icons), WHITE, "\U000F07DC");
+      }
+
+      // -----------------------------
+      // Batterie-Anzeige (links neben dem SD-Icon)
+      // -----------------------------
+      {
+        float voltage_volts = id(battery_voltage).state;
+        if (voltage_volts > 100.0f) voltage_volts /= 1000.0f;   // falls die Komponente mV liefert
+        float level_percent = id(battery_level).state;
+        bool is_charging = id(battery_charging).state;
+
+        const char *battery_icon;
+        bool show_percentage = false;
+
+        if (std::isnan(voltage_volts)) {
+          battery_icon = "\U000F0091";                 // noch kein Messwert
+        } else if (voltage_volts < 2.5f) {
+          battery_icon = "\U000F125D";                 // kein Akku erkannt
+        } else {
+          static const char *const icons_discharging[11] = {
+            "\U000F0083", "\U000F007A", "\U000F007B", "\U000F007C", "\U000F007D", "\U000F007E",
+            "\U000F007F", "\U000F0080", "\U000F0081", "\U000F0082", "\U000F0079"};
+          static const char *const icons_charging[11] = {
+            "\U000F089F", "\U000F089C", "\U000F0086", "\U000F0087", "\U000F0088", "\U000F089D",
+            "\U000F0089", "\U000F089E", "\U000F008A", "\U000F008B", "\U000F0085"};
+          int icon_index = std::isnan(level_percent) ? 0 : (int) ((level_percent + 5.0f) / 10.0f);   // 0..10
+          if (icon_index < 0) icon_index = 0;
+          if (icon_index > 10) icon_index = 10;
+          battery_icon = is_charging ? icons_charging[icon_index] : icons_discharging[icon_index];
+          show_percentage = !std::isnan(level_percent);
+        }
+
+        int battery_icon_x = sd_icon_x - 40;
+        it.print(battery_icon_x, 5, id(font_icons), BLACK, battery_icon);
+        if (show_percentage) {
+          it.printf(battery_icon_x - 4, 10, id(font_desc), BLACK, TextAlign::TOP_RIGHT, "%.0f%%", level_percent);
+        }
+      }
+
+      // -----------------------------
+      // Tabellen-Überschrift (HEADER)
+      // -----------------------------
+      it.print(4, 44, id(date), BLACK, "${col_left}");
+      it.print(it.get_width() - 60, 44, id(date), BLACK, "${col_right}");
+      it.line(3, 68, it.get_width(), 68, BLACK);
+
+      // -----------------------------
+      // Todo-Liste mit Scroll-Fenster
+      // (die Liste ist bereits sortiert, siehe on_value des Text-Sensors)
+      // -----------------------------
+      int item_font_width = 0, item_font_x_offset = 0, item_font_baseline = 0, item_font_height = 0;
+      id(font_item)->measure("Test", &item_font_width, &item_font_x_offset, &item_font_baseline, &item_font_height);
+
+      int desc_font_width = 0, desc_font_x_offset = 0, desc_font_baseline = 0, desc_font_height = 0;
+      id(font_desc)->measure("Test", &desc_font_width, &desc_font_x_offset, &desc_font_baseline, &desc_font_height);
+
+      int list_top = 74;
+      int footer_y = it.get_height() - desc_font_height - 10;
+      int list_bottom = footer_y - 4;               // Liste endet kurz über der Footer-Linie
+
+      const int entry_count = (int) id(item_summaries).size();
+
+      // Zeilenhöhe eines Eintrags: Titelzeile plus optional Beschreibungszeile
+      auto row_height_of = [&](int entry_index) {
+        int height_value = item_font_height;
+        if (!id(item_descriptions)[entry_index].empty()) height_value += desc_font_height;
+        return height_value;
+      };
+
+      // Auswahl im gültigen Bereich halten
+      int selected_entry = id(selected_index);
+      if (selected_entry >= entry_count) selected_entry = entry_count - 1;
+      if (selected_entry < 0) selected_entry = 0;
+
+      // Erster sichtbarer Eintrag, sodass die Auswahl immer im Bild bleibt
+      int first_visible = 0;
+      if (entry_count > 0) {
+        int used_height = 0;
+        for (int entry_index = 0; entry_index <= selected_entry; entry_index++) {
+          used_height += row_height_of(entry_index);
+        }
+        while (first_visible < selected_entry && used_height > (list_bottom - list_top)) {
+          used_height -= row_height_of(first_visible);
+          first_visible++;
+        }
+      }
+
+      int row_y = list_top;
+      int last_visible = first_visible - 1;
+
+      if (entry_count == 0) {
+        it.print(0, list_top, id(font_item), BLACK, "${empty_text}");
+      }
+
+      for (int entry_index = first_visible; entry_index < entry_count; entry_index++) {
+        int row_height = row_height_of(entry_index);
+        if (row_y + row_height > list_bottom) break;   // nichts zeichnen, was nicht mehr passt
+
+        bool is_selected = (entry_index == selected_entry);
+        Color text_color = is_selected ? WHITE : BLACK;
+
+        std::string description = id(item_descriptions)[entry_index];
+        bool has_description = !description.empty();
+        if (description.length() > 35) {
+          // an einer UTF-8-Zeichengrenze kürzen, damit Umlaute nicht zerschnitten werden
+          size_t cut_position = 32;
+          while (cut_position > 0 && (static_cast<unsigned char>(description[cut_position]) & 0xC0) == 0x80) {
+            cut_position--;
+          }
+          description = description.substr(0, cut_position) + "...";
+        }
+
+        if (is_selected) {
+          it.filled_rectangle(0, row_y - 2, it.get_width(), row_height, BLACK);
+        }
+        it.print(4, row_y, id(font_item), text_color, id(item_summaries)[entry_index].c_str());
+
+        std::string due_text = id(item_dues)[entry_index];
+        if (due_text.length() >= 10) {
+          std::string due_label = due_text.substr(8, 2) + "." + due_text.substr(5, 2) + ".";
+          it.print(it.get_width() - 60, row_y, id(font_item), text_color, due_label.c_str());
+        }
+
+        if (has_description) {
+          it.print(20, row_y + item_font_height, id(font_desc), text_color, description.c_str());
+        }
+
+        row_y += row_height;
+        last_visible = entry_index;
+      }
+
+      // -----------------------------
+      // Footer: Trennlinie, links Firmware-Version, Mitte Position, rechts Temperatur
+      // -----------------------------
+      it.line(3, footer_y, it.get_width(), footer_y, BLACK);
+
+      // ------ Firmware version ------
+      it.print(4, footer_y + 4, id(font_desc), BLACK, "${firmware_version}");
+
+      // ------ Position in der Liste (nur wenn nicht alles auf das Display passt) ------
+      if (first_visible > 0 || last_visible < entry_count - 1) {
+        it.printf(it.get_width() / 2, footer_y + 4, id(font_desc), BLACK,
+                  TextAlign::TOP_CENTER, "%d/%d", selected_entry + 1, entry_count);
+      }
+
+      // ------ Ambient Temperature ------
+      float temperature = id(ambient_temp).state;
+      if (std::isnan(temperature)) {
+        it.print(it.get_width() - 4, footer_y + 4, id(font_desc), BLACK, TextAlign::TOP_RIGHT, "--,- °C");
+      } else {
+        it.printf(it.get_width() - 4, footer_y + 4, id(font_desc), BLACK, TextAlign::TOP_RIGHT, "%.1f °C", temperature);
+      }
+
+  
+## ----- SD CARD ------
+sd_mmc_card:
+  id: display_sd
+  mode_1bit: false
+  clk_pin: GPIO16    # SD_CLK
+  cmd_pin: GPIO17    # SD_MOSI
+  data0_pin: GPIO15  # SD_MISO
+  data1_pin: GPIO7   # SD_D1
+  data2_pin: GPIO8   # SD_D2
+  data3_pin: GPIO18  # SD_CS
+
+#sd_file_server:
+#  id: file_server
+#  url_prefix: file
+#  root_path: "/"
+#  enable_deletion: true
+#  enable_download: true
+#  enable_upload: true
