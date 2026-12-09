@@ -11,6 +11,16 @@ All notable changes to this project/product will be documented in this file.
 
 <!-- towncrier release notes start -->
 
+## [0.11.1](https://github.com/embinotec/embinotec-esphome-tododisplay) - 2026-12-09
+
+### Added
+
+- Scrolling list with overflow ([#6](https://github.com/embinotec/embinotec-esphome-tododisplay/issues/6))
+- Multi todo list usage ([#7](https://github.com/embinotec/embinotec-esphome-tododisplay/issues/7))
+- GitHub workflow to check correct existing towncrier fragments with content before pull request ([#11](https://github.com/embinotec/embinotec-esphome-tododisplay/issues/11))
+- Github pages at https://embinotec.github.io/embinotec-esphome-tododisplay/ ([#14](https://github.com/embinotec/embinotec-esphome-tododisplay/issues/14))
+
+
 ## [0.9.1](https://github.com/embinotec/embinotec-esphome-tododisplay) - 2026-11-23
 
 ### Added
