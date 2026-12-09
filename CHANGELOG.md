@@ -13,8 +13,22 @@ All notable changes to this project/product will be documented in this file.
 
 ## [0.11.4](https://github.com/embinotec/embinotec-esphome-tododisplay) - 2026-12-09
 
-No significant changes.
+### Changes
 
+- removed OTA password due to extreme RAM usage
+
+## [0.11.3](https://github.com/embinotec/embinotec-esphome-tododisplay) - 2026-12-09
+
+### Added
+
+- http_request
+- ota update via button
+- missing IDs
+
+### Changes
+
+- esp32_improv -> improv_ble
+- disable improv_serial
 
 ## [0.11.2](https://github.com/embinotec/embinotec-esphome-tododisplay) - 2026-12-09
 
