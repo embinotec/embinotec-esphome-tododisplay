@@ -81,14 +81,14 @@ def find_main_yaml():
 
 
 MAIN_YAML = find_main_yaml()
+MAIN_DIR = MAIN_YAML.parent          # z. B. esphome/embinotec
 print(f"Haupt-YAML: {MAIN_YAML}")
 
 ## Wird unverändert kopiert, weil die bereinigte Haupt-YAML es zum Bauen braucht
 COPY_PATHS = [
-    "esphome/eink_header.h",
-    "esphome/fonts",
-    "esphome/audio",
-    "LICENSE",
+    MAIN_DIR / "fonts",
+    MAIN_DIR / "audio",
+    pathlib.Path("LICENSE"),
     #"THIRD_PARTY.md",
 ]
 
@@ -179,6 +179,8 @@ for item in COPY_PATHS:
         t.parent.mkdir(parents=True, exist_ok=True)
         shutil.copy2(p, t)
         print(f"kopiert:   {item}")
+    else:
+        print(f"::warning::{item} nicht gefunden, wird nicht kopiert")
 
 (OUT / "README.md").write_text(
     "# sanitized\n\n"
