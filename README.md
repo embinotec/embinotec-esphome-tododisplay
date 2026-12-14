@@ -30,7 +30,7 @@ Eink Display zur Anzeige von ToDo-Listen aus HomeAssistant.
 
 ## Install 
 
-###esphome device
+### esphome device
 
 Besides the preconfigure device setup in section `Fallback wifi` you have two possibilities to setup your device in your own esphome instance.
 
@@ -54,6 +54,7 @@ Display will be deliverted preconfigured. Scan your wifi area for a device calle
   ```
 - Copy the {project}\HomeAssistant\template_todo.yaml into templates folder
 - Do a full restart your HomeAssistant instance.
+- Use the folloging encryption key `LYUHjGeXYpZ4oLd0ojovX1Qpmt+6K8a92LrnaHzEdQ8=`
 
 - ATTENTION: Make sure that esphome device is able to be able to change the list. 
 
