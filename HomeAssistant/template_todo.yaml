@@ -2,14 +2,14 @@
 ## single has for uncommented code
 
 ## Home Assistant Integration with three triggers:
-## - state change of the entity todo.kuhlschrank
+## - state change of the entity todo.kuehlschrank
 ## - every 15 minutes
 ## - on Home Assistant start
 
 - trigger:
     - trigger: state
       entity_id: 
-        - todo.kuhlschrank
+        - todo.kuehlschrank
         ## for multiple devices, add them here, e.g.:
         - todo.gefrierschrank
     - trigger: time_pattern
@@ -20,7 +20,7 @@
     - action: todo.get_items
       target:
         entity_id: 
-          - todo.kuhlschrank
+          - todo.kuehlschrank
           ## for multiple devices, add them here, e.g.:
           - todo.gefrierschrank
       response_variable: todo_result
@@ -28,16 +28,16 @@
     - name: "Todo Kuehlschrank"
       unique_id: todo_kuehlschrank
       state: >
-        {{ todo_result['todo.kuhlschrank']['items']
+        {{ todo_result['todo.kuehlschrank']['items']
            | selectattr('status','eq','needs_action') | list | count }}
       attributes:
         list: >
-          {%- set items = todo_result['todo.kuhlschrank']['items']
+          {%- set items = todo_result['todo.kuehlschrank']['items']
               | selectattr('status','eq','needs_action') | list -%}
           {%- set ns = namespace(lines=[]) -%}
           {%- for item in items -%}
             {%- set ns.lines = ns.lines + [item.uid ~ '|' ~ item.summary ~ '|' ~ (item.due | default('')) ~ '|' ~
-             (item.description | default('') | replace('\n',' ') | replace('|',' '))] -%}
+            (item.description | default('') | replace('\n',' ') | replace('|',' '))] -%}
           {%- endfor -%}
           {{ ns.lines | join('\n') }}
     ## ----------------------
