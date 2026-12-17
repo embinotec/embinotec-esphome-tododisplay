@@ -111,12 +111,14 @@ psram:
 external_components:
   - source: github://m5stack/esphome-yaml
     components: [axp2101]
+    refresh: always
   ## -- SD Card Component --
   - source: 
       type: git
       url: https://github.com/n-serrette/esphome_sd_card
       ref: main
     components: [sd_file_server, sd_mmc_card]
+    refresh: always
 
 ## ------ GLOBALS -------
 globals:
