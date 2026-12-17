@@ -39,7 +39,7 @@
 substitutions:
   device_name: kuehlschrankdisplay
   friendly: "Kühlschrank Inhalt"
-  todo_entity: "todo.kuhlschrank"
+  todo_entity: "todo.kuehlschrank"
   ha_sensor_entity: "sensor.todo_display"
   display_title: "Kühlschrank"
   col_left: "Inhalt"
