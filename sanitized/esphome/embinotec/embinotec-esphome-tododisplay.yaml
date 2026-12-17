@@ -551,11 +551,18 @@ text_sensor:
 
 
 binary_sensor:
-  ## BOOT - button
+  ## BOOT/UserButton
   - platform: gpio
-    pin: GPIO0
     name: "User button"
     id: user_button
+    pin:
+      number: GPIO0
+      mode:
+        input: true
+        pullup: false
+      inverted: true
+    filters:
+      - delayed_on: 20ms
     
   ## Jog -up
   - platform: template #gpio
@@ -661,13 +668,16 @@ binary_sensor:
             if (cnt > 0) id(selected_index) = (id(selected_index) + 1) % cnt;
         - component.update: eink_display    
 
-      ## ESD_CHG
+   ## ESD_CHG
   - platform: gpio
     id: esp_chg
     name: "Charge in progress"
     pin:
       number: GPIO2
-      inverted: true
+      inverted: false
+      mode:
+        input: true
+        pullup: false
 
   - platform: template
     name: "Akku angeschlossen"
